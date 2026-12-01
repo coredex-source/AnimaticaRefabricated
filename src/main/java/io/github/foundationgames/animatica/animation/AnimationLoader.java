@@ -7,6 +7,9 @@ import io.github.foundationgames.animatica.compat.IrisCompat;
 import io.github.foundationgames.animatica.util.Flags;
 import io.github.foundationgames.animatica.util.exception.PropertyParseException;
 import net.minecraft.client.Minecraft;
+//? if >=26.4 {
+/*import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+*///?}
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -98,7 +101,7 @@ public final class AnimationLoader implements ResourceManagerReloadListener {
                         this.animationIds.put(targetId, animId);
                         this.animatedTextures.put(animId, tex);
                         //? if >=26.4 {
-                        /*Minecraft.getInstance().getTextureManager().register(animId, tex.textureResources);
+                        /*Minecraft.getInstance().getTextureManager().registerProvider(animId, new ExternalTextureProvider(tex.textureResources));
                         *///?} else {
                         Minecraft.getInstance().getTextureManager().register(animId, tex);
 

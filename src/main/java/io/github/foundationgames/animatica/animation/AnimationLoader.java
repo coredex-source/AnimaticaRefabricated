@@ -1,9 +1,7 @@
 package io.github.foundationgames.animatica.animation;
 
 import io.github.foundationgames.animatica.Animatica;
-//? if <26.4 {
 import io.github.foundationgames.animatica.compat.IrisCompat;
-//?}
 import io.github.foundationgames.animatica.util.Flags;
 import io.github.foundationgames.animatica.util.exception.PropertyParseException;
 import net.minecraft.client.Minecraft;
@@ -104,11 +102,11 @@ public final class AnimationLoader implements ResourceManagerReloadListener {
                         /*Minecraft.getInstance().getTextureManager().registerProvider(animId, new ExternalTextureProvider(tex.textureResources));
                         *///?} else {
                         Minecraft.getInstance().getTextureManager().register(animId, tex);
+                        //?}
 
                         if (Animatica.IRIS_COMPAT) {
                             IrisCompat.trackTexture(tex);
                         }
-                        //?}
                     });
         }
 

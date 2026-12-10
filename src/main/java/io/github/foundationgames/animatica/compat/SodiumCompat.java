@@ -1,4 +1,3 @@
-//? if <26.4 {
 package io.github.foundationgames.animatica.compat;
 
 import io.github.foundationgames.animatica.Animatica;
@@ -44,4 +43,3 @@ public class SodiumCompat implements ConfigEntryPoint {
                                         .setStorageHandler(save))));
     }
 }
-//?}

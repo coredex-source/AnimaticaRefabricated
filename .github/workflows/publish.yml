@@ -1,0 +1,44 @@
+name: publish
+on:
+  release:
+    types: [published]
+
+jobs:
+  publish:
+    if: github.repository == 'coredex-source/AnimaticaRefabricated'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      MODRINTH_PUBLISH: ${{ secrets.MODRINTH_PUBLISH }}
+      CURSEFORGE_PUBLISH: ${{ secrets.CURSEFORGE_PUBLISH }}
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@v7
+      - name: check tag and secrets
+        run: |
+          version=$(sed -n 's/^mod\.version *= *//p' gradle.properties)
+          if [ "$version" != "$TAG" ]; then
+            echo "::error::mod.version is $version, but the release tag is $TAG"
+            exit 1
+          fi
+          if [ -z "$MODRINTH_PUBLISH" ] || [ -z "$CURSEFORGE_PUBLISH" ]; then
+            echo "::error::MODRINTH_PUBLISH and CURSEFORGE_PUBLISH secrets are required"
+            exit 1
+          fi
+      - name: setup jdk 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: 25
+          distribution: 'microsoft'
+      - name: build
+        run: ./gradlew build binJar
+      - name: publish to modrinth and curseforge
+        env:
+          CHANGELOG: ${{ github.event.release.body }}
+        run: ./gradlew publishMods
+      - name: attach jars to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" bin/*-fabric.jar bin/*-neoforge.jar --clobber

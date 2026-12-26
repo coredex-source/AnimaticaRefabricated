@@ -2,6 +2,7 @@ package io.github.foundationgames.animatica;
 
 import io.github.foundationgames.animatica.animation.AnimationLoader;
 import io.github.foundationgames.animatica.animation.AnimatedTexture;
+import io.github.foundationgames.animatica.animation.PackIconLoader;
 import io.github.foundationgames.animatica.compat.IrisCompat;
 import io.github.foundationgames.animatica.config.AnimaticaConfig;
 import io.github.foundationgames.animatica.loaders.Platform;
@@ -21,10 +22,12 @@ public class Animatica {
         Platform.registerReloadListener(AnimationLoader.ID, AnimationLoader.INSTANCE);
         Platform.registerClientStopping(() -> {
             AnimationLoader.INSTANCE.close();
+            PackIconLoader.INSTANCE.close();
             AnimatedTexture.shutdownExecutor();
         });
         //? if >=26.4 {
         /*Platform.registerClientTick(AnimationLoader.INSTANCE::tick);
+        Platform.registerClientTick(PackIconLoader.INSTANCE::tick);
         *///?}
 
         if (Platform.isModLoaded("iris")) {

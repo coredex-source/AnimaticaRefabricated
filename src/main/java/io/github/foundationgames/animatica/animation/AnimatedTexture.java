@@ -6,9 +6,13 @@ import com.mojang.blaze3d.systems.RenderSystem;
 //? if >=26.3 {
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 //?} else {
 /*import com.mojang.blaze3d.textures.AddressMode;
 import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.GpuTextureView;
 *///?}
 import io.github.foundationgames.animatica.Animatica;
 import io.github.foundationgames.animatica.config.AnimaticaConfig.PlayOnceRestart;
@@ -31,16 +35,20 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureContents;
 //? if >=26.4 {
-/*import net.minecraft.client.renderer.texture.TextureResources;
+/*import com.mojang.renderpearl.api.textures.GpuSampler;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.TextureResources;
 *///?} else {
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TickableTexture;
 //?}
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.ResourceProvider;
 
 //? if >=26.4 {
-/*public class AnimatedTexture implements AutoCloseable {
+/*public class AnimatedTexture implements TextureHandle, AutoCloseable {
 *///?} else {
 public class AnimatedTexture extends DynamicTexture implements TickableTexture {
 //?}
@@ -58,6 +66,7 @@ public class AnimatedTexture extends DynamicTexture implements TickableTexture {
     private boolean closed = false;
     private boolean dirty = false;
     private volatile boolean drawn = false;
+    private boolean rewound = false;
     private int idleTicks = IDLE_TICKS;
     private int frame = 0;
 
@@ -71,7 +80,7 @@ public class AnimatedTexture extends DynamicTexture implements TickableTexture {
         return Optional.empty();
     }
 
-    public AnimatedTexture(Identifier targetId, ResourceManager resources, List<AnimationMeta> metas, TextureContents contents) throws IOException {
+    public AnimatedTexture(Identifier targetId, ResourceProvider resources, List<AnimationMeta> metas, TextureContents contents) throws IOException {
         //? if <26.4 {
         super(targetId::toString, contents.image().getWidth(), contents.image().getHeight(), true);
         //?}
@@ -86,11 +95,16 @@ public class AnimatedTexture extends DynamicTexture implements TickableTexture {
         //?}
 
         this.targetId = targetId;
-        this.anims = new Animation[metas.size()];
-        for (int i = 0; i < metas.size(); i++) {
-            this.anims[i] = new Animation(metas.get(i), resources);
-        }
         this.original = contents.image();
+        this.anims = new Animation[metas.size()];
+        try {
+            for (int i = 0; i < metas.size(); i++) {
+                this.anims[i] = new Animation(metas.get(i), resources);
+            }
+        } catch (IOException e) {
+            this.close();
+            throw e;
+        }
 
         updateAndDraw(this.getPixels(), true, Minecraft.getInstance());
         this.upload();
@@ -106,6 +120,17 @@ public class AnimatedTexture extends DynamicTexture implements TickableTexture {
             this.pixels.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), this.textureResources.texture());
         }
     }
+
+    @Override
+    public GpuTextureView textureView() {
+        this.markDrawn();
+        return this.textureResources.textureView();
+    }
+
+    @Override
+    public GpuSampler sampler() {
+        return this.textureResources.sampler();
+    }
     *///?} else {
     @Override
     public synchronized void upload() {
@@ -114,10 +139,33 @@ public class AnimatedTexture extends DynamicTexture implements TickableTexture {
             super.upload();
         }
     }
+
+    @Override
+    public GpuTexture getTexture() {
+        this.markDrawn();
+        return super.getTexture();
+    }
+
+    @Override
+    public GpuTextureView getTextureView() {
+        this.markDrawn();
+        return super.getTextureView();
+    }
     //?}
 
-    public void markDrawn() {
-        this.drawn = true;
+    public void register(Identifier id) {
+        //? if >=26.4 {
+        /*Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(this, this.textureResources::dumpContents));
+        *///?} else {
+        Minecraft.getInstance().getTextureManager().register(id, this);
+        //?}
+    }
+
+    private void markDrawn() {
+        if (!this.drawn) {
+            this.drawn = true;
+            this.drawFrame(this.getPixels(), EXECUTORS);
+        }
     }
 
     public boolean canLoop() {
@@ -152,9 +200,11 @@ public class AnimatedTexture extends DynamicTexture implements TickableTexture {
                 for (var anim : anims) {
                     if (!anim.loop) anim.rewind();
                 }
+                this.rewound = true;
             }
         }
-        boolean playOnceRunning = restartWhenDrawn ? this.idleTicks < IDLE_TICKS : !AnimationLoader.isLoadingOverlayShown();
+        boolean active = this.idleTicks < IDLE_TICKS;
+        boolean playOnceRunning = !AnimationLoader.isLoadingOverlayShown() && (active || !restartWhenDrawn);
 
         if (canLoop()) {
             if (frame > 0) {
@@ -175,30 +225,8 @@ public class AnimatedTexture extends DynamicTexture implements TickableTexture {
             this.dirty = true;
         }
 
-        if (this.dirty) {
-            if (this.getFrameWaitingOn() == null) {
-                this.dirty = false;
-
-                var phases = Arrays.stream(anims).map(Animation::getCurrentPhase).toList();
-                var phaseFrames = Arrays.stream(anims).mapToInt(Animation::getPhaseFrame).toArray();
-
-                this.frameWaitingOn = CompletableFuture.runAsync(() -> {
-                    synchronized (this) {
-                        if (this.closed) return;
-                        image.copyFrom(this.original);
-
-                        for (int i = 0; i < anims.length; i++) {
-                            var anim = anims[i];
-                            var phase = phases.get(i);
-                            if (phase instanceof InterpolatedPhase iPhase) {
-                                TextureUtil.blendCopy(anim.sourceTexture, 0, iPhase.prevV, 0, iPhase.v, anim.width, anim.height, image, anim.targetX, anim.targetY, iPhase.blend.getBlend(phaseFrames[i]));
-                            } else {
-                                TextureUtil.copy(anim.sourceTexture, 0, phase.v, anim.width, anim.height, image, anim.targetX, anim.targetY);
-                            }
-                        }
-                    }
-                }, exec).thenRunAsync(this::upload, Minecraft.getInstance());
-            }
+        if (force || active || this.rewound) {
+            this.drawFrame(image, exec);
         }
 
         for (var anim : anims) {
@@ -209,6 +237,33 @@ public class AnimatedTexture extends DynamicTexture implements TickableTexture {
             }
         }
         frame++;
+    }
+
+    private void drawFrame(NativeImage image, Executor exec) {
+        if (this.dirty && this.getFrameWaitingOn() == null) {
+            this.dirty = false;
+            this.rewound = false;
+
+            var phases = Arrays.stream(anims).map(Animation::getCurrentPhase).toList();
+            var phaseFrames = Arrays.stream(anims).mapToInt(Animation::getPhaseFrame).toArray();
+
+            this.frameWaitingOn = CompletableFuture.runAsync(() -> {
+                synchronized (this) {
+                    if (this.closed) return;
+                    image.copyFrom(this.original);
+
+                    for (int i = 0; i < anims.length; i++) {
+                        var anim = anims[i];
+                        var phase = phases.get(i);
+                        if (phase instanceof InterpolatedPhase iPhase) {
+                            TextureUtil.blendCopy(anim.sourceTexture, 0, iPhase.prevV, 0, iPhase.v, anim.width, anim.height, image, anim.targetX, anim.targetY, iPhase.blend.getBlend(phaseFrames[i]));
+                        } else {
+                            TextureUtil.copy(anim.sourceTexture, 0, phase.v, anim.width, anim.height, image, anim.targetX, anim.targetY);
+                        }
+                    }
+                }
+            }, exec).thenRunAsync(this::upload, Minecraft.getInstance()::schedule);
+        }
     }
 
     //? if <26.4 {
@@ -247,12 +302,13 @@ public class AnimatedTexture extends DynamicTexture implements TickableTexture {
         this.closed = true;
 
         for (var anim : anims) {
-            anim.close();
+            if (anim != null) anim.close();
         }
 
         this.original.close();
         //? if >=26.4 {
         /*this.pixels.close();
+        this.textureResources.close();
         *///?} else {
         super.close();
         //?}
@@ -275,7 +331,7 @@ public class AnimatedTexture extends DynamicTexture implements TickableTexture {
         private boolean changed = true;
 
         // Assembles all animation phases for one texture animation being baked
-        public Animation(AnimationMeta meta, ResourceManager resources) throws IOException {
+        public Animation(AnimationMeta meta, ResourceProvider resources) throws IOException {
             this.targetX = meta.targetX();
             this.targetY = meta.targetY();
             this.width = meta.width();
@@ -329,6 +385,11 @@ public class AnimatedTexture extends DynamicTexture implements TickableTexture {
                     phases.add(new Phase(fDuration, v));
                     duration += fDuration;
                 }
+            }
+
+            if (duration <= 0) {
+                this.sourceTexture.close();
+                throw new IOException("Animation from '" + meta.source() + "' to '" + meta.target() + "' has no frames");
             }
 
             this.duration = duration;
@@ -402,7 +463,7 @@ public class AnimatedTexture extends DynamicTexture implements TickableTexture {
         }
 
         private int getVForFrame(int frame, int textureFrameCount) {
-            return Utilities.clamp(frame * this.height, 0, (textureFrameCount - 1) * this.height);
+            return Utilities.clamp(frame * this.height, 0, Math.max(textureFrameCount - 1, 0) * this.height);
         }
     }
 

@@ -5,9 +5,6 @@ import io.github.foundationgames.animatica.compat.IrisCompat;
 import io.github.foundationgames.animatica.util.Flags;
 import io.github.foundationgames.animatica.util.exception.PropertyParseException;
 import net.minecraft.client.Minecraft;
-//? if >=26.4 {
-/*import net.minecraft.client.renderer.texture.ExternalTextureProvider;
-*///?}
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -46,13 +43,6 @@ public final class AnimationLoader implements ResourceManagerReloadListener {
 
     public @Nullable Identifier getAnimationId(Identifier id) {
         return animationIds.get(id);
-    }
-
-    public void markDrawn(Identifier animId) {
-        var texture = this.animatedTextures.get(animId);
-        if (texture != null && !isLoadingOverlayShown()) {
-            texture.markDrawn();
-        }
     }
 
     static boolean isLoadingOverlayShown() {
@@ -98,11 +88,7 @@ public final class AnimationLoader implements ResourceManagerReloadListener {
                         var animId = Identifier.fromNamespaceAndPath(targetId.getNamespace(), targetId.getPath() + "-anim");
                         this.animationIds.put(targetId, animId);
                         this.animatedTextures.put(animId, tex);
-                        //? if >=26.4 {
-                        /*Minecraft.getInstance().getTextureManager().registerProvider(animId, new ExternalTextureProvider(tex.textureResources));
-                        *///?} else {
-                        Minecraft.getInstance().getTextureManager().register(animId, tex);
-                        //?}
+                        tex.register(animId);
 
                         if (Animatica.IRIS_COMPAT) {
                             IrisCompat.trackTexture(tex);

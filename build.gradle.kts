@@ -3,6 +3,7 @@ plugins {
     id("net.fabricmc.fabric-loom") apply false
     // Newer than the ModDevGradle ModStitch depends on, so this version is the one used
     id("net.neoforged.moddev") apply false
+    id("me.modmuss50.mod-publish-plugin") version "2.2.1"
 }
 
 fun stringProp(name: String): String = property(name) as String
@@ -106,4 +107,33 @@ tasks.register<Copy>("binJar") {
     from(modstitch.finalJarTask.map { it.archiveFile })
     from(tasks.named<Jar>("sourcesJar").map { it.archiveFile })
     into(rootProject.layout.projectDirectory.dir("bin"))
+}
+
+publishMods {
+    val modVersion = stringProp("mod.version")
+    val modrinthToken = providers.environmentVariable("MODRINTH_PUBLISH")
+    val curseforgeToken = providers.environmentVariable("CURSEFORGE_PUBLISH")
+
+    file = modstitch.finalJarTask.flatMap { it.archiveFile }
+    displayName = "${stringProp("mod.name")} ${project.version}"
+    changelog = providers.environmentVariable("CHANGELOG").filter { it.isNotBlank() }.orElse(displayName)
+    type = if ("alpha" in modVersion) ALPHA else if ("beta" in modVersion) BETA else STABLE
+    modLoaders.add(loader)
+    dryRun = !modrinthToken.isPresent || !curseforgeToken.isPresent
+
+    modrinth {
+        projectId = stringProp("publish.modrinth")
+        accessToken = modrinthToken
+        minecraftVersionList(stringProp("publish.minecraft_versions"))
+        environment = CLIENT_ONLY
+        if (loader == "fabric") requires("fabric-api")
+    }
+    curseforge {
+        projectId = stringProp("publish.curseforge")
+        accessToken = curseforgeToken
+        type = STABLE
+        minecraftVersionList(stringProp("publish.minecraft_versions"))
+        client = true
+        if (loader == "fabric") requires("fabric-api")
+    }
 }

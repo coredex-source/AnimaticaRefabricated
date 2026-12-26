@@ -39,6 +39,14 @@ public enum PropertyUtil {;
         return r;
     }
 
+    public static int getIntAtLeast(Identifier file, Properties properties, String key, int min) throws PropertyParseException {
+        int r = getInt(file, properties, key);
+        if (r < min) {
+            throw new InvalidPropertyException(file, key, "integer (" + min + " or more)");
+        }
+        return r;
+    }
+
     public static int getIntOr(Identifier file, Properties properties, String key, int defaultVal) throws PropertyParseException {
         var p = properties.getProperty(key);
         if (p == null) {

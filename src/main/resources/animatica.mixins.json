@@ -6,6 +6,9 @@
   "client": [
     "IdentifierMixin",
     "NativeImageAccessor",
+    "PackSelectionScreenMixin",
+    "PlayerSkinRenderInfoMixin",
+    "SkyRendererMixin",
     "TextureManagerMixin",
     "VideoOptionsScreenMixin"
   ],

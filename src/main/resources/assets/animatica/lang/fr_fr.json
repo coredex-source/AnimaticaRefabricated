@@ -1,3 +1,9 @@
 {
-    "option.animatica.animated_textures": "Animations Personalisées"
+    "option.animatica.page": "Animations",
+    "option.animatica.animated_textures": "Animations personnalisées",
+    "option.animatica.animated_textures.tooltip": "Permettre l’utilisation de textures animées issues de packs de ressources.",
+    "option.animatica.play_once_restart": "Redémarrage après une seule lecture",
+    "option.animatica.play_once_restart.tooltip": "Définit quand relancer l'animation après la première lecture.",
+    "option.animatica.play_once_restart.when_drawn": "Lorsqu’elle est affichée",
+    "option.animatica.play_once_restart.on_reload": "Au rechargement"
 }
